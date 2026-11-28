@@ -31,6 +31,7 @@ Problem: cloud AI leaks data and costs per token. Solution: a desktop-style app 
 (B = beginner answer, P = professional answer)
 
 **Local inference**
+
 1. *What is Ollama?* B: an app that runs AI models locally. P: a Go server wrapping llama.cpp that manages GGUF models and exposes a REST API on :11434 with streaming NDJSON.
 2. *What does Q4_K_M mean?* P: 4-bit k-quant, medium variant; weights are quantized in blocks with per-block scales (~4.5 bits/weight); 3.2B params → ~2 GB.
 3. *Why is decode slower than prefill?* P: prefill batches all prompt tokens (compute-bound GEMM); decode generates one token per pass and must stream all weights from memory (bandwidth-bound). Measured: 298 vs 6.5 tok/s.
@@ -45,6 +46,7 @@ Problem: cloud AI leaks data and costs per token. Solution: a desktop-style app 
 12. *What's a token?* P: a subword ID from a BPE vocabulary; all costs and limits are counted in tokens.
 
 **Streaming and backend**
+
 13. *How does streaming work?* P: Ollama writes one JSON object per line; I read the body stream, buffer bytes, split on newline, parse, forward each token as an NDJSON event to the UI.
 14. *Why buffer?* P: TCP chunks don't align with lines; a JSON object can be split across reads.
 15. *How does cancel work?* P: the UI aborts its fetch and calls `/chat/cancel`; the server's AbortController aborts the upstream fetch; closing the socket makes Ollama stop. The partial reply is saved. In Rust: `CancellationToken` + `tokio::select!`.
@@ -55,6 +57,7 @@ Problem: cloud AI leaks data and costs per token. Solution: a desktop-style app 
 20. *How do you compute tok/s?* P: `eval_count / eval_duration` from Ollama's own timers, not wall clock, so network/UI overhead is excluded. TTFT is wall clock on the server.
 
 **Tauri / Rust**
+
 21. *Tauri vs Electron?* P: Tauri uses the OS WebView and a Rust backend → small binaries and lower RAM; Electron ships Chromium + Node and is more consistent across OSes.
 22. *How does the frontend call Rust?* P: `invoke("cmd", args)` → IPC → `#[tauri::command]` function; args are deserialized with serde; it returns `Result<T,String>`.
 23. *How do you stream from Rust?* P: Tauri v2 `Channel<ChatEvent>` passed as a command argument; `on_event.send(...)` per token.
@@ -64,12 +67,14 @@ Problem: cloud AI leaks data and costs per token. Solution: a desktop-style app 
 27. *Why `#[serde(tag="type")]`?* P: it produces `{"type":"token","text":...}`, which is identical to the bridge events, so the TS types serve both.
 
 **Persistence**
+
 28. *Schema?* P: conversations(id, title, model, timestamps), messages(id, conversation_id FK cascade, role CHECK, content, stats JSON, created_at), index on (conversation_id, id).
 29. *Why SQLite?* P: embedded, zero-config, ACID, single file per user, perfect for desktop.
 30. *Why `node:sqlite`?* P: built into Node 22+, no native compilation (no MSVC here).
 31. *SQL injection?* P: prepared statements with bound parameters everywhere.
 
 **Agent**
+
 32. *How does the agent loop work?* P: messages + tool JSON schemas → model returns `tool_calls` → execute one → append as a `tool` message → repeat until a plain answer or 8 steps.
 33. *How do approvals work technically?* P: `executeTool` awaits `approve()`, which emits an `approval_required` event and returns a Promise stored in a map; `/agent/approve` resolves it.
 34. *How do you confine paths?* P: resolve against the root, check the prefix with a separator, then realpath the deepest existing ancestor to defeat symlinks. Tested against `..`, absolute paths and nested traversal.
@@ -81,16 +86,19 @@ Problem: cloud AI leaks data and costs per token. Solution: a desktop-style app 
 40. *Why non-streaming for the agent?* P: tool-call parsing is simpler on a complete message; latency is dominated by inference anyway.
 
 **MCP**
+
 41. *What is MCP?* P: an open JSON-RPC protocol for exposing tools/resources/prompts to AI clients over stdio or HTTP.
 42. *Handshake?* P: `initialize` (versions + capabilities) → `notifications/initialized` → `tools/list` → `tools/call`.
 43. *Why hand-write it?* P: for learning and zero dependencies; I'd use the official SDK in production.
 
 **Testing / quality**
+
 44. *What do your tests cover?* P: 13 tests: connectivity, discovery, streaming, error handling, cancellation, persistence, path restriction, command policy, approval semantics, diff, parser.
 45. *Are they unit or integration?* P: a mix; 5 hit the real Ollama (integration), the rest are pure.
 46. *What's untested?* P: the UI (no Playwright), the Rust backend, and concurrency stress.
 
 **Design / scale**
+
 47. *How would you support multiple users?* P: Ollama `OLLAMA_NUM_PARALLEL`, a request queue, or move to vLLM on a GPU server with continuous batching; add auth.
 48. *How would you add RAG?* P: embed chunks with nomic-embed-text (`/api/embed`), store vectors (sqlite-vec), retrieve top-k, inject with citations.
 49. *Biggest trade-off you made?* P: shipping a verified Node bridge instead of an unverified Rust build, keeping the same interface so the swap is mechanical.
@@ -116,7 +124,8 @@ Problem: cloud AI leaks data and costs per token. Solution: a desktop-style app 
 4. Make `safeResolve` use `startsWith(root)` without the separator and craft `D:\localai-studio\sandbox-workspace-evil` to show the bug.
 
 ## 9. Code modification exercises
-1. Add a `repeat_penalty` setting. 2. Add a conversation rename UI. 3. Add a `search_files` agent tool with tests. 4. Add markdown rendering without raw HTML. 5. Add a cross-model benchmark chart in the Performance tab. 6. Persist agent runs in SQLite.
+1. Add a `repeat_penalty` setting.
+2. Add a conversation rename UI. 3. Add a `search_files` agent tool with tests. 4. Add markdown rendering without raw HTML. 5. Add a cross-model benchmark chart in the Performance tab. 6. Persist agent runs in SQLite.
 
 ## 10. Demo script
 See README "Demo script" (6 steps, ~3 min). Always demo **Stop** and **Reject**: they prove control.

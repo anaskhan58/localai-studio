@@ -1,0 +1,207 @@
+<!doctype html><html><head><meta charset="utf-8"><style>table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px}pre{background:#f4f4f4;font-family:Consolas,monospace;font-size:10pt}code{font-family:Consolas,monospace}</style></head><body><h1>LocalAI Studio — Complete Learning &amp; Architecture Guide</h1>
+<p><em>Built 2026-11-29 in a ~60-minute AI-assisted sprint. Everything marked ✔ was run on this machine; ✘ = written but not executed.</em></p>
+<h2>1. Project overview and problem statement</h2>
+<p><strong>What:</strong> an app that runs LLM chat, a guarded coding agent and performance measurement completely on your own laptop through Ollama.
+<strong>Problem:</strong> cloud AI sends your prompts and code to third parties, costs money per token, and fails offline. Local inference fixes privacy, cost and availability, at the price of speed and model quality on consumer hardware. This project makes that trade-off <em>visible</em> (metrics) and <em>safe</em> (permissioned agent).</p>
+<h2>2. Local AI fundamentals (taught through what we measured)</h2>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>Beginner explanation</th>
+<th>Deeper explanation</th>
+<th>Our evidence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Parameters</strong></td>
+<td>The model&#39;s learned &quot;knobs&quot;</td>
+<td>Weights of the transformer&#39;s matrices; more params ≈ more capability, more memory</td>
+<td>llama3.2 = 3,212,749,888 params (<code>/api/show</code>)</td>
+</tr>
+<tr>
+<td><strong>Tokens</strong></td>
+<td>Word pieces the model reads and writes</td>
+<td>BPE tokenizer maps text to integer IDs; cost and speed are counted per token (~¾ word in English)</td>
+<td>our question = 37 prompt tokens</td>
+</tr>
+<tr>
+<td><strong>Quantization</strong></td>
+<td>Storing numbers with fewer bits</td>
+<td>Q4_K_M ≈ 4.5 bits/weight in blocks with scales; 3.2B × ~4.5 bits ≈ 2 GB vs 6.4 GB in FP16; small quality loss</td>
+<td>2.02 GB on disk</td>
+</tr>
+<tr>
+<td><strong>Dense vs MoE</strong></td>
+<td>Every brain cell works vs. only some experts work</td>
+<td>Dense: all weights are used per token. Mixture-of-Experts: a router picks k experts per token, so total params ≫ active params (fast per token, but you still need RAM for all experts)</td>
+<td>llama3.2 is dense</td>
+</tr>
+<tr>
+<td><strong>Context window</strong></td>
+<td>How much text the model can &quot;see&quot; at once</td>
+<td>Max positions (131,072 for llama3.2); KV cache memory grows linearly with <code>num_ctx</code>, so the app defaults to 4096</td>
+<td><code>/api/show</code> context_length</td>
+</tr>
+<tr>
+<td><strong>CPU vs GPU</strong></td>
+<td>GPU = many small workers in parallel</td>
+<td>Decode is memory-bandwidth bound; GPUs have 5–20× the bandwidth of laptop RAM. Ollama offloads layers to VRAM if possible</td>
+<td><code>size_vram = 0</code> → CPU only on Iris Xe</td>
+</tr>
+<tr>
+<td><strong>TTFT</strong></td>
+<td>Wait until the first word appears</td>
+<td>load + prompt prefill + first decode step</td>
+<td>cold 8.76 s, warm 0.22 s</td>
+</tr>
+<tr>
+<td><strong>Tokens/sec</strong></td>
+<td>Typing speed of the model</td>
+<td>decode throughput = eval_count / eval_duration</td>
+<td>~6.5 tok/s</td>
+</tr>
+<tr>
+<td><strong>Speculative decoding</strong></td>
+<td>A small fast model guesses, the big model checks</td>
+<td>Draft model proposes k tokens; the target verifies them in one parallel pass; accepted tokens are &quot;free&quot;; output distribution unchanged</td>
+<td>not implemented (needs two compatible models)</td>
+</tr>
+<tr>
+<td><strong>Local vs cloud</strong></td>
+<td>Your laptop vs someone else&#39;s data center</td>
+<td>Local: private, free per token, offline, slower, smaller models. Cloud: frontier quality, fast, pay per token, data leaves device</td>
+<td>measured: 6.5 tok/s local vs typically 50–150 tok/s cloud</td>
+</tr>
+</tbody></table>
+<h2>3. Technology stack from beginner level</h2>
+<ul>
+<li><strong>Ollama</strong> — a local model server (built on llama.cpp). It downloads and stores GGUF models and serves a REST API on port 11434. Key endpoints: <code>/api/tags</code> (list), <code>/api/show</code> (metadata), <code>/api/chat</code> (chat, streaming NDJSON), <code>/api/generate</code> (also used with <code>keep_alive:0</code> to unload), <code>/api/ps</code> (loaded models).</li>
+<li><strong>React + TypeScript</strong> — UI as functions of state. <code>useState</code> holds messages; every streamed token calls <code>setMessages</code> and React re-renders. TypeScript types (<code>ChatEvent</code>, <code>Stats</code>) make the UI↔backend contract explicit.</li>
+<li><strong>Vite</strong> — dev server with hot reload; its proxy forwards <code>/bridge/*</code> to the Node backend.</li>
+<li><strong>Tauri (v2)</strong> — a desktop shell. The UI runs in the OS WebView (WebView2 on Windows) and the backend is Rust. The frontend calls <code>invoke(&quot;command&quot;, args)</code>; Rust functions marked <code>#[tauri::command]</code> receive them. Streaming uses <code>Channel&lt;T&gt;</code>.</li>
+<li><strong>Rust</strong> — a systems language with memory safety without GC. We use <code>reqwest</code> (HTTP), <code>tokio</code> (async), <code>serde</code> (JSON), <code>rusqlite</code> (SQLite) and <code>tokio-util</code> <code>CancellationToken</code>.</li>
+<li><strong>SQLite</strong> — a database in a single file. Two tables: <code>conversations</code>, <code>messages</code> (FK with <code>ON DELETE CASCADE</code>).</li>
+<li><strong>MCP (Model Context Protocol)</strong> — a standard JSON-RPC protocol so any AI client can discover and call tools exposed by any server (<code>initialize</code>, <code>tools/list</code>, <code>tools/call</code>).</li>
+<li><strong>Git</strong> — two commits in this sprint, one per verified milestone.</li>
+</ul>
+<h2>4. System architecture</h2>
+<pre><code>React UI ── backend.ts ──┬─ (Tauri) invoke + Channel ──► Rust commands ─┐
+                         └─ (Browser) fetch NDJSON ──► Node dev bridge ─┤
+                                                                         ├─► Ollama :11434 ─► llama.cpp ─► llama3.2 (CPU)
+                                     SQLite (localai.db) ◄──────────────┘
+</code></pre>
+<p><strong>Why two backends?</strong> Rust and MSVC were missing and C: was nearly full, so the Rust backend could not be built. Rather than block, we wrote a Node bridge with the <em>same command surface</em> and put both behind one TypeScript interface. The UI code is identical in both modes, which is an <em>adapter pattern</em>.</p>
+<h2>5. Request lifecycle (✔ verified via the browser preview)</h2>
+<p>User types → <code>App.send()</code> → <code>backend.chat()</code> → <code>POST /bridge/chat</code> → Vite proxy → <code>server.mjs handleChat</code> → SQLite insert user msg → <code>ollama.chatStream</code> → <code>POST /api/chat stream:true</code> → Ollama loads model / prefill / decode → NDJSON chunks → <code>{&quot;type&quot;:&quot;token&quot;}</code> lines → UI appends text → final <code>done</code> chunk → stats computed → assistant msg saved → <code>{&quot;type&quot;:&quot;done&quot;,stats}</code> → stats line rendered.</p>
+<h2>6. Component deep dives (10-point format)</h2>
+<h3>6.1 Ollama client (<code>dev-bridge/ollama.mjs</code>, <code>src-tauri/src/ollama.rs</code>)</h3>
+<ol>
+<li><strong>What:</strong> talks to Ollama: health, list, load/unload, streaming chat with stats.</li>
+<li><strong>Why:</strong> a single place for the API contract and timing maths.</li>
+<li><strong>How:</strong> <code>fetch</code> → <code>res.body.getReader()</code> → decode bytes → split on <code>\n</code> → <code>JSON.parse</code> each line. TTFT = time from request to first non-empty content. tok/s = <code>eval_count / (eval_duration/1e9)</code>.</li>
+<li><strong>Files:</strong> <code>chatStream</code>, <code>toStats</code>, <code>health</code>, <code>listModels</code>, <code>unloadModel</code>, <code>loadModel</code>; Rust <code>chat_stream</code> (<code>tokio::select!</code> with the cancellation token).</li>
+<li><strong>Data flow:</strong> messages + options in → token callbacks + Stats out.</li>
+<li><strong>Alternatives:</strong> OpenAI-compatible <code>/v1/chat/completions</code> (SSE), the <code>ollama-js</code> SDK, llama.cpp server, LM Studio.</li>
+<li><strong>Failures:</strong> Ollama down → <code>health.ok=false</code>, red badge; unknown model → HTTP 404 → error event (test 4); a chunk split mid-line → handled by the buffer; abort → rejection with AbortError (test 5).</li>
+<li><strong>Demo:</strong> <code>pnpm fundamentals</code>.</li>
+<li><strong>Interview Q:</strong> &quot;Why is TTFT on the first message so much bigger?&quot; → model load from disk + prefill.</li>
+<li><strong>Exercise:</strong> add <code>repeat_penalty</code> to Settings and pass it through <code>options</code>.</li>
+</ol>
+<h3>6.2 Dev bridge server (<code>dev-bridge/server.mjs</code>)</h3>
+<ol>
+<li>A localhost HTTP API mirroring the Tauri commands. 2. Lets the UI work without Rust. 3. A route table maps <code>&quot;METHOD /path&quot;</code> to async functions; <code>/chat</code> and <code>/agent/run</code> stream NDJSON; <code>activeChats</code> maps requestId → AbortController; <code>res.on(&quot;close&quot;)</code> aborts if the client disconnects. 4. <code>handleChat</code>, <code>handleAgent</code>, <code>routes</code>. 5. UI ↔ bridge ↔ Ollama/SQLite. 6. Express/Fastify, SSE, WebSockets. 7. Bad JSON → 500 with an error message; client disconnect → abort upstream. 8. <code>node dev-bridge/server.mjs</code>, then <code>curl 127.0.0.1:1421/health</code>. 9. &quot;Why bind to 127.0.0.1?&quot; → not reachable from the LAN. 10. Add <code>GET /stats/summary</code> returning the average tok/s from SQLite.</li>
+</ol>
+<h3>6.3 SQLite persistence (<code>db.mjs</code>, <code>db.rs</code>)</h3>
+<ol>
+<li>Stores conversations and messages with per-message stats JSON. 2. Chats survive restarts. 3. WAL mode; FK cascade; index on <code>(conversation_id,id)</code>; prepared statements (no SQL injection). 4. <code>openDb</code>, <code>addMessage</code>, <code>getMessages</code>… 5. Message is written before (user) and after (assistant) generation; partial output is saved on cancel. 6. JSON files, IndexedDB, Postgres. 7. Locked DB → error is surfaced; corrupt stats JSON → parsed as null in Rust. 8. Restart the bridge; chats are still listed. 9. &quot;Why store stats per message?&quot; → historical performance analysis. 10. Add a &quot;rename conversation&quot; button (backend route already exists).</li>
+</ol>
+<h3>6.4 React UI (<code>src/App.tsx</code>, <code>components/*</code>)</h3>
+<ol>
+<li>Chat, sidebar, model selector, status, tabs, settings, metrics, agent. 2. The demo surface. 3. State: <code>messages</code>, <code>busy</code>, <code>cancelRef</code>; streaming updates replace the last message immutably; settings live in localStorage; the theme uses a <code>data-theme</code> attribute + CSS variables. 4. <code>send</code>, <code>openConv</code>, <code>newChat</code>, <code>MetricsPanel</code>, <code>AgentPanel</code>, <code>SettingsPanel</code>. 5. Events → state → render. 6. Vue/Svelte, Zustand/Redux, Tailwind. 7. Ollama offline → disabled Send + hint; error events → red banner. 8. Toggle theme and resize to phone width. 9. &quot;Why not re-render the whole list per token?&quot; → React diffs; for very long chats you would virtualize. 10. Render markdown safely (react-markdown without raw HTML).</li>
+</ol>
+<h3>6.5 Coding agent (<code>dev-bridge/agent.mjs</code>, <code>AgentPanel.tsx</code>)</h3>
+<ol>
+<li>An LLM that uses tools in a loop to complete a coding task. 2. Turns chat into action, safely. 3. Tool schemas are sent to the model → <code>tool_calls</code> → <code>executeTool</code> → result appended as a <code>tool</code> message → repeat (max 8). Gated tools suspend on a Promise until the UI approves. 4. <code>runAgent</code>, <code>executeTool</code>, <code>safeResolve</code>, <code>checkCommand</code>, <code>lineDiff</code>, <code>parseTextToolCall</code>. 5. Task → model ↔ tools ↔ filesystem; events → UI timeline. 6. <strong>Pi</strong> coding harness, Aider, OpenHands, Claude Code, LangGraph. 7. Model hallucinates tools → &quot;Unknown tool&quot; result; path escape → PolicyError; user rejects → the model is told so; infinite loop → step limit; hang → cancel / timeout. 8. Ask it to create <code>hello.py</code>, then show the diff and Reject. 9. &quot;How do you stop prompt injection from a README?&quot; → approvals + confinement + no network; mitigation, not a guarantee. 10. Add a <code>search_files</code> read-only tool with a regex and a result cap.
+<strong>Observed honestly:</strong> llama3.2 3B called <code>list_dir</code>, then skipped <code>read_file</code> and hallucinated a summary; it later produced truncated content <code>print(</code> and invented <code>create_dir</code>/<code>mkdir</code>. Small models are weak at tool use, which is exactly why the gates matter.</li>
+</ol>
+<h3>6.6 Pi coding harness</h3>
+<p>Pi (<code>@mariozechner/pi-coding-agent</code>) is a minimal terminal coding agent that can target OpenAI-compatible endpoints such as Ollama&#39;s <code>/v1</code>. <strong>It was not installed or integrated in this sprint.</strong> The custom loop above is <em>not</em> Pi. Integration plan: install it, point it at <code>http://127.0.0.1:11434/v1</code> with a tool-capable model, and spawn it from the backend with the workspace as cwd behind the same approval UI.</p>
+<h3>6.7 MCP (<code>mcp/workspace-server.mjs</code>, <code>mcp/demo-client.mjs</code>)</h3>
+<ol>
+<li>A protocol server exposing <code>analyze_workspace</code>. 2. Shows standard tool interoperability (Claude Desktop, IDEs and others can use the same server). 3. Newline-delimited JSON-RPC over stdio: <code>initialize</code> → <code>notifications/initialized</code> → <code>tools/list</code> → <code>tools/call</code>. 4. As named. 5. Client spawns server → requests → JSON result → LLM summary. 6. The official <code>@modelcontextprotocol/sdk</code>, HTTP transport. 7. Path escape → <code>isError</code> result (✔ demonstrated); parse error → -32700. 8. <code>node mcp/demo-client.mjs &lt;folder&gt;</code>. 9. &quot;MCP vs function calling?&quot; → function calling is how a model <em>asks</em>; MCP is how tools are <em>packaged and discovered</em> across apps. 10. Add a <code>classify_files</code> tool.</li>
+</ol>
+<h3>6.8 Rust/Tauri backend (✘ not compiled)</h3>
+<p>Commands: <code>ollama_health, list_models, running_models, load_model, unload_model, list_conversations, create_conversation, rename_conversation, delete_conversation, get_messages, cancel_chat, chat_stream</code>. State is <code>AppState { reqwest::Client, Mutex&lt;Connection&gt;, Mutex&lt;HashMap&lt;id, CancellationToken&gt;&gt; }</code>. The DB file goes in <code>app_data_dir()</code>. The capability file only grants <code>core:default</code> (no fs/shell plugin for the webview).
+<strong>Rust fundamentals used:</strong> ownership (<code>String</code> moved into a Channel event), <code>Result&lt;T,String&gt;</code> error propagation with <code>?</code>, <code>async fn</code> + <code>.await</code>, <code>Mutex</code> for shared state, <code>serde</code> derive with <code>#[serde(tag=&quot;type&quot;)]</code> to produce <code>{&quot;type&quot;:&quot;token&quot;,...}</code> exactly like the bridge.</p>
+<h2>7. Security summary</h2>
+<p>See SECURITY.md. Layers: localhost-only → workspace confinement (realpath) → read-only automatic / write+exec approval → deny-list + timeouts + output caps → step/time limits → untrusted-data framing → minimal Tauri capabilities.</p>
+<h2>8. Performance benchmarking</h2>
+<p>See BENCHMARKS.md. Cold: load 6.58 s, TTFT 8.76 s. Warm: TTFT 0.22 s. Decode ~6.5–7.3 tok/s CPU-only. Rule of thumb: decode tok/s ≈ memory bandwidth / bytes per token (≈ model size).</p>
+<h2>9. Important files</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>src/lib/backend.ts</code></td>
+<td>Transport adapter (Tauri vs bridge), shared types</td>
+</tr>
+<tr>
+<td><code>src/App.tsx</code></td>
+<td>Chat, sidebar, model selection, streaming state</td>
+</tr>
+<tr>
+<td><code>src/components/AgentPanel.tsx</code></td>
+<td>Agent timeline, approvals, diff</td>
+</tr>
+<tr>
+<td><code>dev-bridge/ollama.mjs</code></td>
+<td>NDJSON streaming + stats</td>
+</tr>
+<tr>
+<td><code>dev-bridge/agent.mjs</code></td>
+<td>Tool loop + security policy</td>
+</tr>
+<tr>
+<td><code>dev-bridge/db.mjs</code></td>
+<td>SQLite</td>
+</tr>
+<tr>
+<td><code>src-tauri/src/lib.rs</code></td>
+<td>Rust commands (unverified)</td>
+</tr>
+<tr>
+<td><code>tests/smoke.test.mjs</code></td>
+<td>13 tests</td>
+</tr>
+<tr>
+<td><code>scripts/benchmark.mjs</code>, <code>scripts/ollama-fundamentals.mjs</code></td>
+<td>Measurements</td>
+</tr>
+<tr>
+<td><code>mcp/*</code></td>
+<td>MCP server + client</td>
+</tr>
+</tbody></table>
+<h2>10. Mistakes and debugging during the sprint</h2>
+<ol>
+<li><strong>C: had 3.3 GB free</strong> → the project was moved to D:, a pnpm store was set on D:, and the Rust install was deferred.</li>
+<li><strong>pnpm <code>ERR_PNPM_IGNORED_BUILDS</code> (esbuild)</strong> → packages were installed anyway; esbuild&#39;s postinstall is only a check, and Vite ran fine. (Fix later: <code>pnpm approve-builds</code>.)</li>
+<li><strong><code>curl 127.0.0.1:1420</code> failed</strong> → Vite listened on <code>localhost</code> (IPv6 <code>::1</code>); we used <code>localhost</code>.</li>
+<li><strong><code>node --test tests/</code> → &quot;Cannot find module&quot;</strong> in Node 24 → pass the file path explicitly.</li>
+<li><strong>Agent unreliability</strong> with llama3.2 → added a text-JSON tool-call parser, unknown-tool handling and approvals.</li>
+</ol>
+<h2>11. Revision cheat sheet</h2>
+<ul>
+<li>Ollama port 11434; chat = <code>/api/chat</code>; unload = <code>keep_alive: 0</code>; loaded = <code>/api/ps</code>.</li>
+<li>Stats: <code>load_duration</code>, <code>prompt_eval_count/duration</code>, <code>eval_count/duration</code>, <code>total_duration</code> (all in ns).</li>
+<li>TTFT ≈ load + prefill. Decode is bandwidth-bound. Q4_K_M ≈ 4.5 bits/weight.</li>
+<li>Tauri: <code>invoke</code> = request/response; <code>Channel</code> = stream; capabilities = permission allow-list.</li>
+<li>Agent safety = confinement + approval + limits + untrusted framing.</li>
+<li>MCP = JSON-RPC: initialize → tools/list → tools/call.</li>
+</ul>
+</body></html>

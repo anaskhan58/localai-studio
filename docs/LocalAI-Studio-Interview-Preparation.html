@@ -1,0 +1,181 @@
+<!doctype html><html><head><meta charset="utf-8"><style>table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px}pre{background:#f4f4f4;font-family:Consolas,monospace;font-size:10pt}code{font-family:Consolas,monospace}</style></head><body><h1>LocalAI Studio — Complete Interview Preparation &amp; Project Mastery</h1>
+<blockquote>
+<p><strong>Honesty rule:</strong> I designed and directed this project and built it with AI-assisted development (Claude Code). I can explain and modify every component. The Rust/Tauri backend is written but not yet compiled. The verified app runs as a browser preview with a Node backend. The agent is a custom tool loop, not Pi.</p>
+</blockquote>
+<h2>1. 30-second introduction</h2>
+<p>&quot;LocalAI Studio is a privacy-first app for running LLMs entirely on a laptop. It streams chat from local models through Ollama, saves conversations in SQLite, measures real inference metrics like time-to-first-token and tokens per second, and includes a coding agent that can read files freely but must ask the user before any file write or shell command. I built it AI-assisted in a one-hour sprint and verified it with 13 automated tests against a real 3B model.&quot;</p>
+<h2>2. Two-minute pitch</h2>
+<p>Problem: cloud AI leaks data and costs per token. Solution: a desktop-style app over Ollama. Architecture: a React/TypeScript UI behind a single <code>backend.ts</code> adapter that talks to either Rust/Tauri IPC or a Node dev bridge with the same commands. Streaming is NDJSON end to end, with cancellation propagated to Ollama. SQLite stores chats with per-message stats. The agent uses Ollama tool calling with workspace confinement, a diff preview and approvals. Results: CPU-only i5 laptop, llama3.2 3B Q4_K_M at ~6.5 tok/s, cold TTFT 8.8 s vs warm 0.22 s. Limitation I found: the 3B model is unreliable at tool use, which validated the human-in-the-loop design.</p>
+<h2>3. Five-minute architecture walk-through</h2>
+<ol>
+<li>Draw the diagram (UI → adapter → {Rust | Node} → Ollama → llama.cpp → model; SQLite at the side).</li>
+<li>Walk the chat lifecycle (ARCHITECTURE.md §lifecycle), then cancel.</li>
+<li>Explain the metrics: where TTFT comes from, why prefill ≫ decode.</li>
+<li>Agent loop and the four security layers.</li>
+<li>Trade-offs: Tauri vs Electron, NDJSON vs SSE, dual backend, custom loop vs Pi.</li>
+<li>Status: what is verified vs not.</li>
+</ol>
+<h2>4. Thirty-minute technical interview script</h2>
+<table>
+<thead>
+<tr>
+<th>Min</th>
+<th>Topic</th>
+<th>Show</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0–3</td>
+<td>Intro + demo of streaming chat</td>
+<td>UI</td>
+</tr>
+<tr>
+<td>3–8</td>
+<td>Architecture diagram + adapter pattern</td>
+<td><code>backend.ts</code></td>
+</tr>
+<tr>
+<td>8–13</td>
+<td>Streaming internals + cancel</td>
+<td><code>ollama.mjs chatStream</code>, <code>server.mjs handleChat</code></td>
+</tr>
+<tr>
+<td>13–18</td>
+<td>Metrics + local inference theory</td>
+<td>Performance tab, BENCHMARKS.md</td>
+</tr>
+<tr>
+<td>18–24</td>
+<td>Agent loop + security</td>
+<td><code>agent.mjs</code>, approval demo, <code>pnpm test</code></td>
+</tr>
+<tr>
+<td>24–27</td>
+<td>Rust/Tauri design</td>
+<td><code>lib.rs chat_stream</code>, Channel, CancellationToken</td>
+</tr>
+<tr>
+<td>27–30</td>
+<td>Limitations + roadmap</td>
+<td>PROGRESS.md</td>
+</tr>
+</tbody></table>
+<h2>5. Fifty technical questions with answers</h2>
+<p>(B = beginner answer, P = professional answer)</p>
+<p><strong>Local inference</strong></p>
+<ol>
+<li><em>What is Ollama?</em> B: an app that runs AI models locally. P: a Go server wrapping llama.cpp that manages GGUF models and exposes a REST API on :11434 with streaming NDJSON.</li>
+<li><em>What does Q4_K_M mean?</em> P: 4-bit k-quant, medium variant; weights are quantized in blocks with per-block scales (~4.5 bits/weight); 3.2B params → ~2 GB.</li>
+<li><em>Why is decode slower than prefill?</em> P: prefill batches all prompt tokens (compute-bound GEMM); decode generates one token per pass and must stream all weights from memory (bandwidth-bound). Measured: 298 vs 6.5 tok/s.</li>
+<li><em>What is TTFT made of?</em> P: queue + model load (if cold) + prefill + first decode step. Cold 8.76 s vs warm 0.22 s.</li>
+<li><em>What is keep_alive?</em> P: how long Ollama keeps a model resident after a request (default 5 min); <code>0</code> unloads it. Used for our unload button.</li>
+<li><em>Dense vs MoE?</em> P: MoE activates top-k experts per token, so compute per token is low but all experts must sit in memory.</li>
+<li><em>Context window cost?</em> P: KV cache grows with context length × layers × hidden size; that&#39;s why <code>num_ctx</code> defaults to 4096.</li>
+<li><em>Speculative decoding?</em> P: a draft model proposes k tokens and the target verifies them in one pass; this gives speed-up without changing the output distribution. Not implemented.</li>
+<li><em>Why CPU-only here?</em> P: Iris Xe iGPU isn&#39;t used by Ollama&#39;s default backends; <code>/api/ps</code> showed <code>size_vram=0</code>.</li>
+<li><em>How would you speed it up?</em> P: GPU offload, a smaller or more aggressive quant, shorter prompts / KV reuse, keep the model warm, speculative decoding, batching for multi-user.</li>
+<li><em>Temperature vs top-p?</em> P: temperature rescales logits (sharper/flatter); top-p samples from the smallest token set whose cumulative probability ≥ p.</li>
+<li><em>What&#39;s a token?</em> P: a subword ID from a BPE vocabulary; all costs and limits are counted in tokens.</li>
+</ol>
+<p><strong>Streaming and backend</strong></p>
+<ol start="13">
+<li><em>How does streaming work?</em> P: Ollama writes one JSON object per line; I read the body stream, buffer bytes, split on newline, parse, forward each token as an NDJSON event to the UI.</li>
+<li><em>Why buffer?</em> P: TCP chunks don&#39;t align with lines; a JSON object can be split across reads.</li>
+<li><em>How does cancel work?</em> P: the UI aborts its fetch and calls <code>/chat/cancel</code>; the server&#39;s AbortController aborts the upstream fetch; closing the socket makes Ollama stop. The partial reply is saved. In Rust: <code>CancellationToken</code> + <code>tokio::select!</code>.</li>
+<li><em>NDJSON vs SSE vs WebSocket?</em> P: NDJSON matches Ollama and works with fetch streams; SSE adds event framing and reconnects but only GET by default with EventSource; WebSocket is bidirectional but heavier. Request/response streaming didn&#39;t need bidirectional.</li>
+<li><em>Why does the backend call Ollama instead of the browser?</em> P: one policy point, no CORS issues, DB access, and in Tauri the webview stays sandboxed.</li>
+<li><em>Why bind to 127.0.0.1?</em> P: not reachable from the network; there is no auth on the bridge.</li>
+<li><em>How are errors surfaced?</em> P: typed events (<code>error</code>, <code>cancelled</code>); tested with an unknown model.</li>
+<li><em>How do you compute tok/s?</em> P: <code>eval_count / eval_duration</code> from Ollama&#39;s own timers, not wall clock, so network/UI overhead is excluded. TTFT is wall clock on the server.</li>
+</ol>
+<p><strong>Tauri / Rust</strong></p>
+<ol start="21">
+<li><em>Tauri vs Electron?</em> P: Tauri uses the OS WebView and a Rust backend → small binaries and lower RAM; Electron ships Chromium + Node and is more consistent across OSes.</li>
+<li><em>How does the frontend call Rust?</em> P: <code>invoke(&quot;cmd&quot;, args)</code> → IPC → <code>#[tauri::command]</code> function; args are deserialized with serde; it returns <code>Result&lt;T,String&gt;</code>.</li>
+<li><em>How do you stream from Rust?</em> P: Tauri v2 <code>Channel&lt;ChatEvent&gt;</code> passed as a command argument; <code>on_event.send(...)</code> per token.</li>
+<li><em>What are capabilities?</em> P: a per-window allow-list of permissions; ours grants only <code>core:default</code>.</li>
+<li><em>Why Mutex around the connection?</em> P: rusqlite <code>Connection</code> isn&#39;t <code>Sync</code>; commands run concurrently.</li>
+<li><em>Is the Rust code verified?</em> P: <strong>No.</strong> It is written but not compiled, because the toolchain is missing. I&#39;d expect minor compile fixes. The behaviour it mirrors is verified in the Node bridge.</li>
+<li><em>Why <code>#[serde(tag=&quot;type&quot;)]</code>?</em> P: it produces <code>{&quot;type&quot;:&quot;token&quot;,&quot;text&quot;:...}</code>, which is identical to the bridge events, so the TS types serve both.</li>
+</ol>
+<p><strong>Persistence</strong></p>
+<ol start="28">
+<li><em>Schema?</em> P: conversations(id, title, model, timestamps), messages(id, conversation_id FK cascade, role CHECK, content, stats JSON, created_at), index on (conversation_id, id).</li>
+<li><em>Why SQLite?</em> P: embedded, zero-config, ACID, single file per user, perfect for desktop.</li>
+<li><em>Why <code>node:sqlite</code>?</em> P: built into Node 22+, no native compilation (no MSVC here).</li>
+<li><em>SQL injection?</em> P: prepared statements with bound parameters everywhere.</li>
+</ol>
+<p><strong>Agent</strong></p>
+<ol start="32">
+<li><em>How does the agent loop work?</em> P: messages + tool JSON schemas → model returns <code>tool_calls</code> → execute one → append as a <code>tool</code> message → repeat until a plain answer or 8 steps.</li>
+<li><em>How do approvals work technically?</em> P: <code>executeTool</code> awaits <code>approve()</code>, which emits an <code>approval_required</code> event and returns a Promise stored in a map; <code>/agent/approve</code> resolves it.</li>
+<li><em>How do you confine paths?</em> P: resolve against the root, check the prefix with a separator, then realpath the deepest existing ancestor to defeat symlinks. Tested against <code>..</code>, absolute paths and nested traversal.</li>
+<li><em>Is the command deny-list secure?</em> P: no, it&#39;s defence in depth; the real control is approval. A production system would add an OS sandbox (container/AppContainer).</li>
+<li><em>Prompt injection?</em> P: tool output is wrapped as untrusted data; but the true protections are capability limits and human approval, because models can&#39;t reliably ignore injected text.</li>
+<li><em>What failed with llama3.2?</em> P: skipped reading and hallucinated a summary, truncated file content, invented tools. All were caught by the design.</li>
+<li><em>Is this Pi?</em> P: no. Pi isn&#39;t integrated; that&#39;s the next step via Ollama&#39;s OpenAI-compatible endpoint.</li>
+<li><em>Why only one tool per step?</em> P: simpler approvals and easier reasoning for small models.</li>
+<li><em>Why non-streaming for the agent?</em> P: tool-call parsing is simpler on a complete message; latency is dominated by inference anyway.</li>
+</ol>
+<p><strong>MCP</strong></p>
+<ol start="41">
+<li><em>What is MCP?</em> P: an open JSON-RPC protocol for exposing tools/resources/prompts to AI clients over stdio or HTTP.</li>
+<li><em>Handshake?</em> P: <code>initialize</code> (versions + capabilities) → <code>notifications/initialized</code> → <code>tools/list</code> → <code>tools/call</code>.</li>
+<li><em>Why hand-write it?</em> P: for learning and zero dependencies; I&#39;d use the official SDK in production.</li>
+</ol>
+<p><strong>Testing / quality</strong></p>
+<ol start="44">
+<li><em>What do your tests cover?</em> P: 13 tests: connectivity, discovery, streaming, error handling, cancellation, persistence, path restriction, command policy, approval semantics, diff, parser.</li>
+<li><em>Are they unit or integration?</em> P: a mix; 5 hit the real Ollama (integration), the rest are pure.</li>
+<li><em>What&#39;s untested?</em> P: the UI (no Playwright), the Rust backend, and concurrency stress.</li>
+</ol>
+<p><strong>Design / scale</strong></p>
+<ol start="47">
+<li><em>How would you support multiple users?</em> P: Ollama <code>OLLAMA_NUM_PARALLEL</code>, a request queue, or move to vLLM on a GPU server with continuous batching; add auth.</li>
+<li><em>How would you add RAG?</em> P: embed chunks with nomic-embed-text (<code>/api/embed</code>), store vectors (sqlite-vec), retrieve top-k, inject with citations.</li>
+<li><em>Biggest trade-off you made?</em> P: shipping a verified Node bridge instead of an unverified Rust build, keeping the same interface so the swap is mechanical.</li>
+<li><em>What would you do next?</em> P: compile Tauri, port the agent to Rust, try a stronger tool model, integrate Pi, add Playwright tests and an installer.</li>
+</ol>
+<h2>6. Perspectives</h2>
+<ul>
+<li><strong>Recruiter:</strong> &quot;Built a privacy-first local AI app with streaming chat, an agent with safety approvals, and real benchmarks; React/TS, Node, Rust/Tauri, SQLite, MCP.&quot;</li>
+<li><strong>CEO:</strong> zero inference cost, data never leaves the device, works offline; the risk is weaker models on laptops.</li>
+<li><strong>CTO:</strong> a clear adapter boundary, a single policy point, tested security primitives, an honest status ledger; gaps are the Rust build and the OS sandbox.</li>
+<li><strong>Technical interviewer:</strong> will probe streaming, cancellation, path safety and why numbers look the way they do. Answer with file and function names.</li>
+</ul>
+<h2>7. Aggressive follow-ups and defensible answers</h2>
+<ul>
+<li><em>&quot;So it&#39;s not really a Tauri app?&quot;</em> → &quot;Correct today. The Tauri backend is written and the UI already supports it, but I haven&#39;t compiled it, because the machine lacked the Rust toolchain and disk space. The browser preview runs the same UI against a backend with an identical contract, and that is what I verified.&quot;</li>
+<li><em>&quot;Did you write this code?&quot;</em> → &quot;I built it AI-assisted: I set the architecture, constraints and security requirements, and reviewed, ran and debugged the results. I can walk through any function and modify it live.&quot;</li>
+<li><em>&quot;Your agent failed its task.&quot;</em> → &quot;Yes, with a 3B model. The run showed why the approval layer exists: it caught a broken write. The next step is a stronger tool-calling model.&quot;</li>
+<li><em>&quot;The deny-list is bypassable.&quot;</em> → &quot;Agreed. It&#39;s defence in depth; approval is the boundary, and production would add OS sandboxing.&quot;</li>
+<li><em>&quot;6.5 tok/s is slow.&quot;</em> → &quot;It&#39;s CPU-bound on a 4-core laptop. Decode speed is bounded by memory bandwidth over model size; a GPU or a smaller quant would help, and the app measures exactly that.&quot;</li>
+</ul>
+<h2>8. Live debugging exercises</h2>
+<ol>
+<li>Stop Ollama and watch the badge turn red, then explain the polling in <code>App.tsx</code>.</li>
+<li>Select a non-existent model with curl <code>POST /chat</code> and trace the error event.</li>
+<li>Break the NDJSON buffering (remove the remainder handling) and see why test 3 can fail.</li>
+<li>Make <code>safeResolve</code> use <code>startsWith(root)</code> without the separator and craft <code>D:\localai-studio\sandbox-workspace-evil</code> to show the bug.</li>
+</ol>
+<h2>9. Code modification exercises</h2>
+<ol>
+<li>Add a <code>repeat_penalty</code> setting.</li>
+<li>Add a conversation rename UI. 3. Add a <code>search_files</code> agent tool with tests. 4. Add markdown rendering without raw HTML. 5. Add a cross-model benchmark chart in the Performance tab. 6. Persist agent runs in SQLite.</li>
+</ol>
+<h2>10. Demo script</h2>
+<p>See README &quot;Demo script&quot; (6 steps, ~3 min). Always demo <strong>Stop</strong> and <strong>Reject</strong>: they prove control.</p>
+<h2>11. Resume descriptions (verified claims only)</h2>
+<ul>
+<li><strong>LocalAI Studio</strong> — Privacy-first local LLM app (React/TypeScript, Node, Ollama, SQLite; Rust/Tauri backend in progress). Streaming chat with cancellation and per-message inference metrics (TTFT, tok/s, load time); a coding agent with workspace confinement, diff preview and human approval for writes and shell commands; a hand-written MCP server; 13 automated tests against a live 3B model. Benchmarked llama3.2 Q4_K_M on CPU: cold TTFT 8.8 s → warm 0.22 s, ~6.5 tok/s.</li>
+<li>One-liner: <em>Built an offline AI desktop-style studio with streaming local LLM chat, a permission-gated coding agent and real inference benchmarking.</em></li>
+</ul>
+<h2>12. Questions about limitations (prepare these)</h2>
+<p>Rust uncompiled · no installer · agent not Pi · llama3.2 weak at tools · no OS sandbox · no UI tests · bridge has no auth · single model benchmarked · no markdown rendering.</p>
+<h2>13. Handling unfamiliar questions</h2>
+<ol>
+<li>Restate the question. 2. Say what you know for sure, tied to your code. 3. Reason out loud from first principles (memory bandwidth, IPC, trust boundaries). 4. Say what you&#39;d check and how (&quot;I&#39;d look at <code>/api/ps</code>…&quot;). 5. Never invent a feature; say &quot;not implemented, here&#39;s how I would.&quot;</li>
+</ol>
+<h2>Unfinished sections</h2>
+<p>Per-question &quot;likely follow-up / technical defense / evidence&quot; are given in condensed form in §5 and §7 rather than per question. A comprehension assessment has <strong>not</strong> been done yet; no learning milestone is marked mastered.</p>
+</body></html>

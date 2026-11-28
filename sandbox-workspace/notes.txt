@@ -1,0 +1,3 @@
+﻿LocalAI Studio sandbox.
+This folder is the default agent workspace.
+TODO: add a hello.py that prints a greeting.

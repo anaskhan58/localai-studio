@@ -1,0 +1,19 @@
+﻿== 1. Model discovery (GET /api/tags) ==
+  nomic-embed-text:latest  0.27 GB  family=nomic-bert params=137M quant=F16
+  llama3.2:latest  2.02 GB  family=llama params=3.2B quant=Q4_K_M
+
+== 2. Model metadata (POST /api/show llama3.2:latest) ==
+  architecture=llama params=3212749888 context_length=131072
+  embedding_length=3072 layers=28 vocab=n/a
+
+== 3. Unload, then cold streaming generation (POST /api/generate) ==
+  output: In Large Language Models (LLMs), quantization refers to the process of reducing the precision of model weights and activations from floating-point numbers (e.g., 32-bit or 64-bit floats) to lower-precision integer formats, such as 8-bit integers (int8s). This technique reduces memory usage, computational requirements, and storage needs while maintaining acceptable accuracy, making it a crucial step in deploying LLMs on resource-constrained devices.
+  wall-clock TTFT (incl. load)  = 12.33 s
+  load_duration                 = 8.28 s
+  prompt tokens / eval          = 37 tok in 3.17 s
+  output tokens                 = 92
+  generation speed              = 6.50 tok/s
+  total_duration                = 26.47 s
+
+== 4. Loaded models (GET /api/ps) ==
+  llama3.2:latest size_vram=0.00 GB total=3.65 GB

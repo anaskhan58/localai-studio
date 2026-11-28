@@ -1,0 +1,90 @@
+﻿TAP version 13
+# (node:20072) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Ollama connectivity
+ok 1 - Ollama connectivity
+  ---
+  duration_ms: 122.8016
+  type: 'test'
+  ...
+# Subtest: Model discovery returns installed models
+ok 2 - Model discovery returns installed models
+  ---
+  duration_ms: 19.2867
+  type: 'test'
+  ...
+# Subtest: Streaming chat generation produces multiple chunks and stats
+ok 3 - Streaming chat generation produces multiple chunks and stats
+  ---
+  duration_ms: 1563.7782
+  type: 'test'
+  ...
+# Subtest: Error handling: unknown model is reported, not crashed
+ok 4 - Error handling: unknown model is reported, not crashed
+  ---
+  duration_ms: 55.9777
+  type: 'test'
+  ...
+# Subtest: Cancellation aborts an in-flight generation
+ok 5 - Cancellation aborts an in-flight generation
+  ---
+  duration_ms: 2176.8407
+  type: 'test'
+  ...
+# Subtest: SQLite persistence: conversations, messages, cascade delete
+ok 6 - SQLite persistence: conversations, messages, cascade delete
+  ---
+  duration_ms: 19.7293
+  type: 'test'
+  ...
+# Subtest: Workspace path restriction blocks traversal and absolute escapes
+ok 7 - Workspace path restriction blocks traversal and absolute escapes
+  ---
+  duration_ms: 14.0956
+  type: 'test'
+  ...
+# Subtest: Command policy blocks dangerous commands
+ok 8 - Command policy blocks dangerous commands
+  ---
+  duration_ms: 3.7658
+  type: 'test'
+  ...
+# Subtest: Agent permissions: write is NOT performed when user rejects
+ok 9 - Agent permissions: write is NOT performed when user rejects
+  ---
+  duration_ms: 4.7978
+  type: 'test'
+  ...
+# Subtest: Agent permissions: approved write happens and diff preview is shown
+ok 10 - Agent permissions: approved write happens and diff preview is shown
+  ---
+  duration_ms: 16.1791
+  type: 'test'
+  ...
+# Subtest: Agent permissions: shell command requires approval; blocked ones never ask
+ok 11 - Agent permissions: shell command requires approval; blocked ones never ask
+  ---
+  duration_ms: 0.7025
+  type: 'test'
+  ...
+# Subtest: Read-only tools run without approval; traversal via tool is refused
+ok 12 - Read-only tools run without approval; traversal via tool is refused
+  ---
+  duration_ms: 11.7777
+  type: 'test'
+  ...
+# Subtest: Helpers: diff and text tool-call fallback parser
+ok 13 - Helpers: diff and text tool-call fallback parser
+  ---
+  duration_ms: 0.8802
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4571.6735

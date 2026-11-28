@@ -1,0 +1,23 @@
+﻿initialize -> { name: 'localai-workspace', version: '0.1.0' }
+tools/list -> [ 'analyze_workspace' ]
+tools/call -> {
+  "root": "D:\\localai-studio\\sandbox-workspace",
+  "files": 1,
+  "total_bytes": 117,
+  "by_extension": {
+    ".txt": 1
+  },
+  "largest": [
+    {
+      "file": "notes.txt",
+      "size": 117
+    }
+  ]
+}
+escape attempt -> Path escapes workspace: ../..
+
+LLM summary: Here are three bullet points summarizing the JSON tool output:
+
+• The root directory of the workspace is located at `D:\\localai-studio\\sandbox-workspace`.
+• There is only one file in the workspace, which is a `.txt` file.
+• The largest file in the workspace is "notes.txt" with a size of 117 bytes.

@@ -7,7 +7,7 @@
     "dev": "vite",
     "bridge": "node dev-bridge/server.mjs",
     "build": "tsc -b && vite build",
-    "test": "node --test tests/",
+    "test": "node --test tests/smoke.test.mjs",
     "fundamentals": "node scripts/ollama-fundamentals.mjs",
     "bench": "node scripts/benchmark.mjs",
     "tauri": "tauri"

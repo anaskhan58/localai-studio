@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main window: only core IPC; no fs/shell plugins are exposed to the webview.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

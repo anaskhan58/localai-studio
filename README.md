@@ -30,8 +30,13 @@ pnpm fundamentals                  # Ollama API walkthrough (discovery, metadata
 node mcp/demo-client.mjs D:\localai-studio\sandbox-workspace   # MCP demo
 ```
 
-## Run it as a desktop app (not yet verified)
-Install Rust (`rustup`), the MSVC C++ Build Tools and WebView2 (already present), then run `pnpm tauri dev`. In that mode the UI detects Tauri and calls the Rust commands through IPC instead of the bridge.
+## Run it as a desktop app (verified)
+Requires Rust (`rustup`), the MSVC C++ Build Tools and WebView2. In this mode the UI detects Tauri and calls the Rust commands through IPC instead of the bridge; no Node backend is needed.
+```powershell
+pnpm tauri dev      # development window with hot reload
+pnpm tauri build    # release .exe + installers
+```
+Installers are written to `src-tauri/target/release/bundle/`: `nsis/LocalAI Studio_0.1.0_x64-setup.exe` and `msi/LocalAI Studio_0.1.0_x64_en-US.msi`. Ollama must be installed and running on the target machine.
 
 ## Demo script (3 minutes)
 1. Show the green `● Ollama 0.9.0` badge and the model dropdown (llama3.2 · 3.2B · Q4_K_M).

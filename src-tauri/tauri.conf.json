@@ -13,5 +13,9 @@
     "windows": [{ "title": "LocalAI Studio", "width": 1200, "height": 800, "minWidth": 380 }],
     "security": { "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'" }
   },
-  "bundle": { "active": true, "targets": ["nsis", "msi"] }
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  }
 }

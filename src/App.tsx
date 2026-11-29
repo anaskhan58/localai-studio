@@ -33,7 +33,10 @@ export default function App() {
       // Embedding-only models cannot chat; hide them from the chat selector.
       const chat = ms.filter((m) => !/embed/i.test(m.name));
       setModels(chat);
-      setModel((cur) => (chat.some((m) => m.name === cur) ? cur : chat[0]?.name ?? cur));
+      let chosen = "";
+      setModel((cur) => (chosen = chat.some((m) => m.name === cur) ? cur : chat[0]?.name ?? cur));
+      // Warm-up: load the model into RAM now so the first reply doesn't wait ~25 s.
+      setTimeout(() => { if (chosen) backend.loadModel(chosen).catch(() => {}); }, 0);
     }
     setConvs(await backend.listConversations().catch(() => []));
   }, []);
@@ -130,7 +133,7 @@ export default function App() {
               )}
               {messages.map((m, i) => (
                 <div key={i} className={`msg ${m.role}`}>
-                  <div className="bubble">{m.content || (busy && i === messages.length - 1 ? <span className="typing">thinking…</span> : "")}</div>
+                  <div className="bubble">{m.content || (busy && i === messages.length - 1 ? <span className="typing">Thinking… (if the model isn't loaded yet, the first reply can take ~25 s on this CPU)</span> : "")}</div>
                   {m.stats && !m.stats.cancelled && m.stats.tokens_per_sec != null && (
                     <div className="stats small muted">
                       {m.stats.output_tokens} tok · {m.stats.tokens_per_sec?.toFixed(1)} tok/s · TTFT {((m.stats.ttft_ms ?? 0) / 1000).toFixed(2)}s · load {((m.stats.load_ms ?? 0) / 1000).toFixed(2)}s · total {((m.stats.total_ms ?? 0) / 1000).toFixed(1)}s

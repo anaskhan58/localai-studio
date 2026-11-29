@@ -103,10 +103,16 @@ async fn chat_stream(s: State<'_, AppState>, req: ChatRequest, on_event: Channel
     messages.extend(history.into_iter().map(|m| ollama::ChatMessage { role: m.role, content: m.content }));
 
     let mut text = String::new();
+    eprintln!("[chat_stream] request {} model={} messages={}", req.request_id, req.model, messages.len());
+    let mut sent = 0usize;
     let result = ollama::chat_stream(&s.http, &req.model, messages, req.options, token.clone(), |t| {
         text.push_str(t);
-        let _ = on_event.send(ChatEvent::Token { text: t.to_string() });
+        match on_event.send(ChatEvent::Token { text: t.to_string() }) {
+            Ok(_) => sent += 1,
+            Err(e) => eprintln!("[chat_stream] channel send failed: {e}"),
+        }
     }).await;
+    eprintln!("[chat_stream] request {} finished ok={} tokens_sent_to_ui={}", req.request_id, result.is_ok(), sent);
     s.active.lock().unwrap().remove(&req.request_id);
     let c = s.db.lock().unwrap();
     match result {
@@ -124,6 +130,12 @@ async fn chat_stream(s: State<'_, AppState>, req: ChatRequest, on_event: Channel
     Ok(())
 }
 
+/// Lets the webview report JS errors to the terminal (debugging aid).
+#[tauri::command]
+fn frontend_log(level: String, message: String) {
+    eprintln!("[webview:{level}] {message}");
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -137,7 +149,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ollama_health, list_models, running_models, load_model, unload_model,
             list_conversations, create_conversation, rename_conversation, delete_conversation,
-            get_messages, cancel_chat, chat_stream
+            get_messages, cancel_chat, chat_stream, frontend_log
         ])
         .run(tauri::generate_context!())
         .expect("error while running LocalAI Studio");

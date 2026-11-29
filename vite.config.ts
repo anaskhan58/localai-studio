@@ -9,6 +9,8 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+    // Don't reload the app when docs, data or Rust files change.
+    watch: { ignored: ["**/docs/**", "**/data/**", "**/src-tauri/**", "**/sandbox-workspace/**"] },
     proxy: { "/bridge": { target: "http://127.0.0.1:1421", rewrite: (p) => p.replace(/^\/bridge/, "") } },
   },
 });

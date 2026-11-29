@@ -10,7 +10,8 @@
 - Benchmark (cold/warm) and MCP server + client demo (`mcp/demo-output.txt`)
 
 ## Implemented but unverified
-- `src-tauri/` Rust backend (Ollama streaming over Channel, cancellation tokens, rusqlite, 12 commands). **Compiles with 0 errors** (Rust 1.100.1, MSVC 14.44; first build 5m45s), and `pnpm tauri dev` opens the native "LocalAI Studio" window. Chat inside the desktop window has not been tested yet.
+- `src-tauri/` Rust backend (Ollama streaming over Channel, cancellation tokens, rusqlite, 12 commands). **Compiles with 0 errors** (Rust 1.100.1, MSVC 14.44; first build 5m45s), and `pnpm tauri dev` opens the native "LocalAI Studio" window. **Desktop chat verified** (2026-11-29): streamed reply delivered over the Tauri Channel (7/7 tokens, no send errors), saved to `%APPDATA%\dev.localai.studio\localai.db`, TTFT 1.74 s with model warm-up, 9.5 tok/s.
+- Bug fixed on the way: `@tauri-apps/api` 2.12 vs `tauri` crate 2.13 mismatch (aligned to 2.13), and the first reply had a silent ~25 s cold-load wait (now: model warm-up on start + loading hint).
 - Tauri transport branch in `src/lib/backend.ts`
 - Windows packaging config (`bundle.targets: nsis, msi`)
 
@@ -24,7 +25,7 @@
 - Windows installer build, cross-model comparison (only one chat model), markdown rendering, RAG with nomic-embed-text, speculative decoding demo
 
 ## Next steps
-1. Test chat in the desktop window, then build the installer with `pnpm tauri build`.
+1. Build the Windows installer with `pnpm tauri build`.
 2. Port `agent.mjs` to Rust (`agent.rs`) with the same tests.
 3. Try a stronger tool-calling model (for example qwen2.5-coder 7B) after asking about disk and RAM.
 4. Install Pi and run it against Ollama's OpenAI-compatible endpoint (`/v1`).

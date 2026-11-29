@@ -1,0 +1,147 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+body{font-family:Arial,sans-serif;font-size:11pt;line-height:1.5}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #bbb;padding:6px 8px;vertical-align:top;text-align:left}
+th{background:#e8edff}
+pre{font-family:Consolas,monospace;font-size:9.5pt;background:#f4f6fa}
+code{font-family:Consolas,monospace}
+</style></head><body>
+
+<h1>LocalAI Studio</h1>
+<p><i>Project overview: tech stack, architecture, and the steps used to build it.</i></p>
+
+<h2>1. What is LocalAI Studio?</h2>
+<p>LocalAI Studio is an app that runs AI models <b>on your own laptop</b>. It does not use the internet or any paid AI service.</p>
+<ul>
+<li><b>Chat</b> with a local AI model (llama3.2) and watch the answer appear word by word.</li>
+<li><b>Coding agent</b> that can read files in a folder and asks <b>your permission</b> before it changes a file or runs a command.</li>
+<li><b>Performance dashboard</b> that shows how fast the model runs on your laptop.</li>
+<li><b>Saved chats</b>: every conversation is stored on your computer.</li>
+</ul>
+<p><b>Why it matters:</b> your data never leaves your computer, it costs nothing per message, and it works offline.</p>
+
+<h2>2. Tech Stack</h2>
+<table>
+<tr><th>Layer</th><th>Technology</th><th>What it does in this project</th></tr>
+<tr><td>AI engine</td><td><b>Ollama</b> + llama3.2 (3B, 4-bit)</td><td>Runs the AI model locally and answers through a REST API on port 11434</td></tr>
+<tr><td>User interface</td><td><b>React + TypeScript</b> (built with Vite)</td><td>Chat screen, sidebar, settings, agent tab, performance tab</td></tr>
+<tr><td>Desktop app</td><td><b>Tauri 2</b></td><td>Turns the web UI into a Windows desktop window</td></tr>
+<tr><td>Desktop backend</td><td><b>Rust</b></td><td>Talks to Ollama, streams answers, saves chats</td></tr>
+<tr><td>Browser backend</td><td><b>Node.js</b> (dev bridge)</td><td>Same job as the Rust backend; lets the app run in a normal browser</td></tr>
+<tr><td>Database</td><td><b>SQLite</b></td><td>Stores conversations and messages in one local file</td></tr>
+<tr><td>Tool protocol</td><td><b>MCP</b> (Model Context Protocol)</td><td>A small server that lets AI tools analyse a folder in a standard way</td></tr>
+<tr><td>Testing</td><td><b>Node test runner</b></td><td>13 automated tests (chat, cancel, database, security)</td></tr>
+<tr><td>Version control</td><td><b>Git</b></td><td>Saves each working milestone as a commit</td></tr>
+</table>
+
+<h2>3. Architecture</h2>
+<p><b>Simple picture:</b></p>
+<pre>
+   You
+    |
+    v
+ React UI  (chat, agent, settings, performance)
+    |
+    v
+ backend.ts  — one adapter that picks the right backend
+    |
+    +-- Desktop mode ---> Rust backend (Tauri)
+    |
+    +-- Browser mode ---> Node.js backend (dev bridge)
+                               |
+          both backends ------>+----> Ollama ----> llama3.2 model (on your CPU)
+                               |
+                               +----> SQLite database (saved chats)
+</pre>
+
+<h3>How one chat message travels</h3>
+<ol>
+<li>You type a message and press Enter.</li>
+<li>The React UI sends it to the backend.</li>
+<li>The backend saves your message in SQLite.</li>
+<li>The backend sends the whole conversation to Ollama.</li>
+<li>Ollama runs llama3.2 and sends the answer back <b>one piece at a time</b> (streaming).</li>
+<li>Each piece goes straight to the screen, so you see the answer being typed.</li>
+<li>At the end, the backend saves the answer and its speed numbers (tokens/second, time to first word).</li>
+</ol>
+<p><b>Stop button:</b> it cancels the request, Ollama stops generating, and the partial answer is still saved.</p>
+
+<h3>How the coding agent stays safe</h3>
+<ul>
+<li>It can only touch files <b>inside the folder you choose</b>.</li>
+<li>Reading files is automatic.</li>
+<li>Writing a file shows you a <b>diff preview</b> and waits for <b>Approve / Reject</b>.</li>
+<li>Running a command always needs approval, and dangerous commands are blocked.</li>
+<li>It stops after 8 steps, and you can cancel it at any time.</li>
+</ul>
+
+<h2>4. Steps We Followed to Build It</h2>
+<ol>
+<li><b>Checked the laptop.</b> CPU, RAM, disk space, Ollama, Node.js and Git. We found llama3.2 already installed.</li>
+<li><b>Tested Ollama.</b> Listed models, read model details, streamed an answer and measured its speed.</li>
+<li><b>Set up the project</b> with React, TypeScript and Vite.</li>
+<li><b>Built the Node.js backend</b> (Ollama client, SQLite database, chat streaming, cancel).</li>
+<li><b>Built the user interface</b> (chat, sidebar, model picker, status light, themes, settings, performance tab).</li>
+<li><b>Tested a real chat end to end.</b> The answer streamed at about 6.5 words-pieces (tokens) per second.</li>
+<li><b>Built the coding agent</b> with permission checks, the diff preview and limits, and tested it live.</li>
+<li><b>Wrote the Rust/Tauri backend</b>, matching the Node.js one.</li>
+<li><b>Wrote 13 automated tests.</b> All passed.</li>
+<li><b>Ran benchmarks</b> on cold and warm starts of the model.</li>
+<li><b>Built a small MCP server</b> and demo client.</li>
+<li><b>Wrote the documentation</b> and two study guides (learning and interview).</li>
+<li><b>Installed Rust and the Microsoft C++ Build Tools</b> after disk space was freed.</li>
+<li><b>Compiled the Rust desktop backend.</b> It built successfully on the first try (5 min 45 s).</li>
+<li><b>Launched the desktop app</b> with <code>pnpm tauri dev</code>. The native "LocalAI Studio" window opened.</li>
+</ol>
+
+<h2>5. Measured Results</h2>
+<table>
+<tr><th>Measurement</th><th>Cold start (model not loaded)</th><th>Warm (model already loaded)</th></tr>
+<tr><td>Model loading time</td><td>6.58 s</td><td>0.07 s</td></tr>
+<tr><td>Time to first word</td><td>8.76 s</td><td>0.22 s</td></tr>
+<tr><td>Answer speed</td><td>7.25 tokens/s</td><td>6.50 tokens/s</td></tr>
+<tr><td>Memory used</td><td colspan="2">3.65 GB RAM (runs on CPU, no GPU)</td></tr>
+</table>
+
+<h2>6. Current Status</h2>
+<table>
+<tr><th>Feature</th><th>Status</th></tr>
+<tr><td>Chat with streaming, Stop button, speed stats</td><td>Done and tested</td></tr>
+<tr><td>Model picker, Ollama status, load/unload model</td><td>Done and tested</td></tr>
+<tr><td>Saved chats (SQLite)</td><td>Done and tested</td></tr>
+<tr><td>Settings, light/dark theme</td><td>Done</td></tr>
+<tr><td>Coding agent safety (permissions, diff, limits)</td><td>Done and tested</td></tr>
+<tr><td>MCP server demo</td><td>Done and tested</td></tr>
+<tr><td>13 automated tests</td><td>All passing</td></tr>
+<tr><td>Rust/Tauri desktop backend</td><td>Compiles with 0 errors and the desktop window opens. Chat inside the desktop window still needs a manual test.</td></tr>
+<tr><td>Coding agent completing tasks well</td><td>Weak: the small 3B model makes mistakes</td></tr>
+<tr><td>Pi coding harness</td><td>Not done yet</td></tr>
+<tr><td>Windows installer</td><td>Not done yet</td></tr>
+</table>
+
+<h2>7. How to Run It</h2>
+<p><b>Browser version</b> (two PowerShell windows):</p>
+<pre>
+cd D:\localai-studio
+node dev-bridge/server.mjs
+
+cd D:\localai-studio
+pnpm dev
+</pre>
+<p>Then open <b>http://localhost:1420</b>.</p>
+<p><b>Desktop version</b> (one PowerShell window):</p>
+<pre>
+cd D:\localai-studio
+pnpm tauri dev
+</pre>
+
+<h2>8. Next Steps</h2>
+<ol>
+<li>Test the desktop window fully and build the Windows installer.</li>
+<li>Move the coding agent into the Rust backend.</li>
+<li>Try a stronger model for the agent (for example qwen2.5-coder 7B).</li>
+<li>Connect the Pi coding harness.</li>
+</ol>
+</body></html>

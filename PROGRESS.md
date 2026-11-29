@@ -1,4 +1,4 @@
-# Progress (sprint of 2026-11-29, ~60 min)
+﻿# Progress (sprint of 2026-11-29, ~60 min)
 
 ## Implemented and verified (real execution)
 - Environment audit (i5-1135G7, 15.7 GB RAM, Iris Xe, **C: 3.3 GB free**, Ollama 0.9.0, llama3.2 + nomic-embed-text, Node 24, pnpm 12, Git, WebView2 158; **no Rust, no MSVC**, no Pi)
@@ -21,7 +21,7 @@
 
 ## Deferred
 - **Pi coding harness integration**: not installed, not attempted. The current agent is a custom loop, **not** Pi.
-- Rust toolchain + MSVC install (needs approval and ~5–7 GB, mostly on C:, which is too full)
+- Rust toolchain + MSVC install (needs approval and ~5â€“7 GB, mostly on C:, which is too full)
 - Windows installer build, cross-model comparison (only one chat model), markdown rendering, RAG with nomic-embed-text, speculative decoding demo
 
 ## Next steps
@@ -29,3 +29,4 @@
 2. Port `agent.mjs` to Rust (`agent.rs`) with the same tests.
 3. Try a stronger tool-calling model (for example qwen2.5-coder 7B) after asking about disk and RAM.
 4. Install Pi and run it against Ollama's OpenAI-compatible endpoint (`/v1`).
+

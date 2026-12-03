@@ -1,0 +1,47 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>body{font-family:Arial,sans-serif;font-size:11pt;line-height:1.5}</style>
+</head><body>
+<h1>LocalAI Studio — Resume Points</h1>
+<p><i>Every claim below is verified by tests, benchmarks or a real run of the app.</i></p>
+
+<h2>1. Full Resume Entry</h2>
+<p><b>LocalAI Studio — Privacy-First Local LLM Desktop App</b><br>
+<i>Rust · Tauri 2 · React · TypeScript · Node.js · Ollama · SQLite · MCP</i></p>
+<ul>
+<li>Built a Windows desktop app for <b>fully offline LLM inference</b> with Tauri 2, a Rust backend and a React/TypeScript UI. It runs llama3.2 (3B, Q4_K_M) through Ollama, with no cloud APIs and zero per-token cost.</li>
+<li>Implemented <b>real-time token streaming</b> from Rust to the UI over Tauri IPC channels, with <b>request cancellation</b> (tokio CancellationToken) and per-message inference metrics: time to first token, tokens/sec and model load time.</li>
+<li>Cut <b>time-to-first-token from 25.6 s to 1.7 s</b> by preloading the model when the app starts, and benchmarked cold vs. warm inference on CPU (6.5–9.5 tok/s, 3.65 GB RAM).</li>
+<li>Designed a <b>permission-gated coding agent</b> with tool calling (read/write files, run commands). It is confined to one workspace folder, shows a diff preview, requires human approval for every write and shell command, blocks dangerous commands, and has step and time limits.</li>
+<li>Built <b>SQLite persistence</b> for conversations, a hand-written <b>MCP (Model Context Protocol) server</b> over stdio JSON-RPC, and <b>13 automated tests</b> covering streaming, cancellation, persistence and security policies against a live model.</li>
+<li>Shipped <b>Windows installers</b> (NSIS 3.5 MB, MSI 5 MB). A shared TypeScript adapter lets the same UI run against either the Rust backend or a Node.js backend.</li>
+</ul>
+
+<h2>2. Short Version (for a tight resume)</h2>
+<p><b>LocalAI Studio</b> | <i>Rust, Tauri, React, TypeScript, Ollama, SQLite</i></p>
+<ul>
+<li>Offline LLM desktop app with streaming chat, cancellation and live inference metrics; cut time-to-first-token from 25.6 s to 1.7 s through model preloading.</li>
+<li>Permission-gated coding agent with workspace confinement, diff preview and human approval for file writes and shell commands; 13 automated tests; MCP server; Windows installers.</li>
+</ul>
+
+<h2>3. One Line (for LinkedIn or a summary)</h2>
+<p>Built an offline AI desktop app in Rust/Tauri + React that streams local LLM responses, runs a permission-gated coding agent, and benchmarks inference performance, with no cloud and no API costs.</p>
+
+<h2>4. Skills Shown</h2>
+<ul>
+<li><b>Languages:</b> Rust, TypeScript, JavaScript (Node.js), SQL</li>
+<li><b>Frameworks and tools:</b> Tauri 2, React, Vite, Ollama, SQLite, Git</li>
+<li><b>Concepts:</b> local LLM inference, token streaming, IPC, async Rust (tokio), tool-calling agents, MCP, security sandboxing, performance benchmarking</li>
+</ul>
+
+<h2>5. Don't Claim These (not done yet)</h2>
+<ul>
+<li>"Integrated the Pi coding harness." The agent is a custom tool loop.</li>
+<li>"The coding agent completes coding tasks." With the 3B model it often fails; the safety layer is what works.</li>
+<li>"The agent works in the desktop app." It runs in the browser version only.</li>
+<li>"Production-ready" or "deployed to users."</li>
+</ul>
+
+<h2>6. If Asked How You Built It</h2>
+<p>"I architected and built it with AI-assisted development. I made the design and security decisions, debugged the issues (like a Tauri version mismatch that broke streaming), and verified everything with tests and benchmarks."</p>
+</body></html>
